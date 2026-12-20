@@ -1,0 +1,8 @@
+{
+  "variants": {
+    "facing=north": { "model": "spectrum_cartography:block/artisans_cartography_table" },
+    "facing=east": { "model": "spectrum_cartography:block/artisans_cartography_table", "y": 90 },
+    "facing=south": { "model": "spectrum_cartography:block/artisans_cartography_table", "y": 180 },
+    "facing=west": { "model": "spectrum_cartography:block/artisans_cartography_table", "y": 270 }
+  }
+}

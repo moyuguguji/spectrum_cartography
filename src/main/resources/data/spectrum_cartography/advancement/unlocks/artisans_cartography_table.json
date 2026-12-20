@@ -1,0 +1,14 @@
+{
+  "criteria": {
+    "has_artisans_atlas": {
+      "trigger": "minecraft:inventory_changed",
+      "conditions": {
+        "items": [
+          {
+            "items": "spectrum:artisans_atlas"
+          }
+        ]
+      }
+    }
+  }
+}

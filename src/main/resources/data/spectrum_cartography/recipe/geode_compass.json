@@ -1,0 +1,27 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "equipment",
+  "pattern": [
+    "SAS",
+    "ACA",
+    "SLS"
+  ],
+  "key": {
+    "S": {
+      "item": "minecraft:smooth_basalt"
+    },
+    "A": {
+      "item": "minecraft:amethyst_shard"
+    },
+    "C": {
+      "item": "minecraft:compass"
+    },
+    "L": {
+      "item": "minecraft:calcite"
+    }
+  },
+  "result": {
+    "id": "spectrum_cartography:geode_compass",
+    "count": 1
+  }
+}

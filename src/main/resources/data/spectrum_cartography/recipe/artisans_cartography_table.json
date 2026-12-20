@@ -1,0 +1,28 @@
+{
+  "type": "spectrum:pedestal",
+  "time": 1200,
+  "tier": "advanced",
+  "colors": {
+    "spectrum:cyan": 8,
+    "spectrum:magenta": 4,
+    "spectrum:black": 2
+  },
+  "experience": 4.0,
+  "pattern": [
+    "SMS",
+    "ACA",
+    "PPP"
+  ],
+  "key": {
+    "S": "spectrum:stardust",
+    "M": "minecraft:map",
+    "A": "minecraft:amethyst_shard",
+    "C": "minecraft:cartography_table",
+    "P": "#minecraft:planks"
+  },
+  "result": {
+    "id": "spectrum_cartography:artisans_cartography_table",
+    "count": 1
+  },
+  "required_advancement": "spectrum_cartography:unlocks/artisans_cartography_table"
+}

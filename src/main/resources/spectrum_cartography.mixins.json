@@ -1,0 +1,21 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.spectrumcartography.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "ArtisansAtlasItemMixin",
+    "ArtisansAtlasStateMixin",
+    "ChunkGeneratorAccessor",
+    "CountOnEveryLayerPlacementAccessor",
+    "CountPlacementAccessor",
+    "HeightRangePlacementAccessor",
+    "PaintbrushItemMixin",
+    "RarityFilterAccessor",
+    "StructureLocatorAsyncMixin"
+  ],
+  "client": [],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

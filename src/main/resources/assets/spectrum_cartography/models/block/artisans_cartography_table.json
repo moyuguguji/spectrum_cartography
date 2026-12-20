@@ -1,0 +1,12 @@
+{
+  "parent": "minecraft:block/cube",
+  "textures": {
+    "particle": "spectrum_cartography:block/artisans_cartography_table_side",
+    "down": "spectrum_cartography:block/artisans_cartography_table_bottom",
+    "up": "spectrum_cartography:block/artisans_cartography_table_top",
+    "north": "spectrum_cartography:block/artisans_cartography_table_front",
+    "south": "spectrum_cartography:block/artisans_cartography_table_side",
+    "east": "spectrum_cartography:block/artisans_cartography_table_side",
+    "west": "spectrum_cartography:block/artisans_cartography_table_side"
+  }
+}
