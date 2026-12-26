@@ -6,7 +6,7 @@
 
 ## 中文简介
 
-适用于 **Minecraft 1.21.1 (NeoForge 21.1.267)** 的 **Spectrum（光谱）** 附属模组，围绕探索、制图与传送提供扩展内容。
+适用于 **Minecraft 1.21.1 (NeoForge 21.1.267)** 的 **[Spectrum（光谱）](https://modrinth.com/mod/spectrum)**（[CurseForge](https://www.curseforge.com/minecraft/mc-mods/spectrum)）附属模组，围绕探索、制图与传送提供扩展内容（可选联动 **Ember's Atlas**）。
 
 ### 主要功能
 - **工匠制图台（Artisan's Cartography Table）**：用于升级工匠图册（Artisan's Atlas）的搜索范围。
@@ -34,7 +34,7 @@
 
 ## English
 
-A **Spectrum** addon mod for **Minecraft 1.21.1 (NeoForge 21.1.267)** focused on exploration, cartography, and ink portals.
+A **[Spectrum](https://modrinth.com/mod/spectrum)** ([CurseForge](https://www.curseforge.com/minecraft/mc-mods/spectrum)) addon mod for **Minecraft 1.21.1 (NeoForge 21.1.267)** focused on exploration, cartography, and ink portals (with optional **Ember's Atlas** integration).
 
 ### Key Features
 - **Artisan's Cartography Table**: Upgrades the search range of the Artisan's Atlas.
