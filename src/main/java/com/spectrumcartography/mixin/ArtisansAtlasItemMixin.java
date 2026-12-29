@@ -78,6 +78,7 @@ public abstract class ArtisansAtlasItemMixin {
         }
         if (previousAtlas != null) {
             AtlasUpgradeHelper.copyExploredColors(previousAtlas, state);
+            previousAtlas.cancelLocator();
         }
 
         MapId id = world.getFreeMapId();

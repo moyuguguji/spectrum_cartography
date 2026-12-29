@@ -133,11 +133,12 @@ public class GeodeCompassScreen extends Screen {
                 LEFT_COL_X, 115, LEFT_COL_W, 20,
                 Component.translatable("gui.spectrum_cartography.geode.waypoint"),
                 btn -> {
-                    if (selectedGeodeId != null) {
+                    ResourceLocation targetId = currentData.targetGeodeId().orElse(selectedGeodeId);
+                    if (targetId != null) {
                         PacketDistributor.sendToServer(new GeodeCompassActionPayload(
                                 mainHand,
                                 GeodeCompassActionPayload.Action.CREATE_WAYPOINT,
-                                selectedGeodeId
+                                targetId
                         ));
                     }
                 }
@@ -249,8 +250,11 @@ public class GeodeCompassScreen extends Screen {
         resetButton.active = currentData.state() != GeodeCompassData.SearchState.IDLE;
 
         boolean found = currentData.state() == GeodeCompassData.SearchState.FOUND && currentData.foundPos().isPresent();
+        boolean selectedIsFound = found
+                && selectedGeodeId != null
+                && currentData.targetGeodeId().map(selectedGeodeId::equals).orElse(false);
         boolean atlasLoaded = EmbersAtlasBridge.isLoaded();
-        waypointButton.active = found && atlasLoaded;
+        waypointButton.active = selectedIsFound && atlasLoaded;
         if (!atlasLoaded) {
             waypointButton.setTooltip(Tooltip.create(Component.translatable("gui.spectrum_cartography.tooltip.embersatlas_missing")));
         } else {
@@ -259,8 +263,8 @@ public class GeodeCompassScreen extends Screen {
 
         if (teleportButton != null) {
             teleportButton.visible = this.canTeleport;
-            teleportButton.active = this.canTeleport && found;
-            if (found) {
+            teleportButton.active = this.canTeleport && selectedIsFound;
+            if (selectedIsFound) {
                 BlockPos pos = currentData.foundPos().get();
                 teleportButton.setTooltip(Tooltip.create(Component.translatable(
                         "gui.spectrum_cartography.geode.teleport_tooltip",

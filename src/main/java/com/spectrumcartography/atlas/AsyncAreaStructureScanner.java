@@ -10,8 +10,11 @@ import net.minecraft.world.level.LevelAccessor;
 import net.minecraft.world.level.biome.BiomeSource;
 import net.minecraft.world.level.chunk.ChunkGenerator;
 import net.minecraft.world.level.chunk.ChunkGeneratorStructureState;
+import net.minecraft.world.level.levelgen.LegacyRandomSource;
 import net.minecraft.world.level.levelgen.RandomState;
+import net.minecraft.world.level.levelgen.WorldgenRandom;
 import net.minecraft.world.level.levelgen.structure.Structure;
+import net.minecraft.world.level.levelgen.structure.StructureSet;
 import net.minecraft.world.level.levelgen.structure.placement.ConcentricRingsStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.RandomSpreadStructurePlacement;
 import net.minecraft.world.level.levelgen.structure.placement.StructurePlacement;
@@ -19,8 +22,10 @@ import net.minecraft.world.level.levelgen.structure.templatesystem.StructureTemp
 
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.ExecutorService;
@@ -46,7 +51,7 @@ public final class AsyncAreaStructureScanner {
     private static final AtomicInteger THREAD_COUNTER = new AtomicInteger(1);
     private static final AtomicLong SERVER_EPOCH = new AtomicLong(0L);
 
-    private static final ExecutorService EXECUTOR = Executors.newFixedThreadPool(2, runnable -> {
+    private static final ExecutorService EXECUTOR = Executors.newSingleThreadExecutor(runnable -> {
         Thread thread = new Thread(runnable, "spectrum-cartography-scanner-" + THREAD_COUNTER.getAndIncrement());
         thread.setDaemon(true);
         thread.setPriority(Math.max(Thread.MIN_PRIORITY, Thread.NORM_PRIORITY - 1));
@@ -82,19 +87,29 @@ public final class AsyncAreaStructureScanner {
         int centerChunkX = SectionPos.blockToSectionCoord(center.getX());
         int centerChunkZ = SectionPos.blockToSectionCoord(center.getZ());
 
-        // Capture read-only generator references up front on the calling thread
+        // Capture read-only generator references up front on the calling thread and ensure placement state is initialized
         ChunkGeneratorStructureState structureState = level.getChunkSource().getGeneratorState();
+        structureState.ensureStructuresGenerated();
         ChunkGenerator generator = level.getChunkSource().getGenerator();
         BiomeSource biomeSource = generator.getBiomeSource();
         RandomState randomState = level.getChunkSource().randomState();
         StructureTemplateManager templateManager = level.getStructureManager();
-        long seed = level.getSeed();
+        long seed = structureState.getLevelSeed();
         var registryAccess = level.registryAccess();
 
         List<StructurePlacement> placements = structureState.getPlacementsForStructure(structureHolder);
         if (placements.isEmpty()) {
             onComplete.run();
             return;
+        }
+
+        // Map each placement to its owning StructureSet so multi-structure sets perform vanilla weighted rolls
+        Map<StructurePlacement, List<StructureSet>> setsByPlacement = new HashMap<>();
+        for (Holder<StructureSet> setHolder : structureState.possibleStructureSets()) {
+            StructureSet set = setHolder.value();
+            if (placements.contains(set.placement())) {
+                setsByPlacement.computeIfAbsent(set.placement(), k -> new ArrayList<>()).add(set);
+            }
         }
 
         EXECUTOR.execute(() -> {
@@ -120,8 +135,11 @@ public final class AsyncAreaStructureScanner {
                     }
                     checked++;
 
-                    BlockPos found = checkCandidateWithoutLoadingChunk(
+                    BlockPos found = resolveCandidateForStructure(
+                            structureHolder,
                             structure,
+                            placements,
+                            setsByPlacement,
                             registryAccess,
                             generator,
                             biomeSource,
@@ -129,7 +147,8 @@ public final class AsyncAreaStructureScanner {
                             templateManager,
                             seed,
                             level,
-                            candidate
+                            candidate,
+                            structureState
                     );
                     if (found != null && !isNearAny(discoveredThisScan, found, DEDUP_BLOCK_RADIUS)) {
                         discoveredThisScan.add(found);
@@ -234,6 +253,111 @@ public final class AsyncAreaStructureScanner {
             return dx * dx + dz * dz;
         }));
         return candidates;
+    }
+
+    private static BlockPos resolveCandidateForStructure(
+            Holder<Structure> targetHolder,
+            Structure targetStructure,
+            List<StructurePlacement> placements,
+            Map<StructurePlacement, List<StructureSet>> setsByPlacement,
+            net.minecraft.core.RegistryAccess registryAccess,
+            ChunkGenerator generator,
+            BiomeSource biomeSource,
+            RandomState randomState,
+            StructureTemplateManager templateManager,
+            long seed,
+            ServerLevel heightAccessor,
+            ChunkPos chunkPos,
+            ChunkGeneratorStructureState structureState
+    ) {
+        for (StructurePlacement placement : placements) {
+            if (!placement.isStructureChunk(structureState, chunkPos.x, chunkPos.z)) {
+                continue;
+            }
+            List<StructureSet> sets = setsByPlacement.get(placement);
+            if (sets != null) {
+                for (StructureSet set : sets) {
+                    List<StructureSet.StructureSelectionEntry> entries = set.structures();
+                    if (entries.size() > 1) {
+                        BlockPos winnerPos = resolveMultiStructureSetWinner(
+                                targetHolder, entries, registryAccess, generator, biomeSource,
+                                randomState, templateManager, seed, heightAccessor, chunkPos
+                        );
+                        if (winnerPos != null) {
+                            return winnerPos;
+                        }
+                        continue;
+                    }
+                    BlockPos direct = checkCandidateWithoutLoadingChunk(
+                            targetStructure, registryAccess, generator, biomeSource,
+                            randomState, templateManager, seed, heightAccessor, chunkPos
+                    );
+                    if (direct != null) {
+                        return direct;
+                    }
+                }
+            } else {
+                BlockPos direct = checkCandidateWithoutLoadingChunk(
+                        targetStructure, registryAccess, generator, biomeSource,
+                        randomState, templateManager, seed, heightAccessor, chunkPos
+                );
+                if (direct != null) {
+                    return direct;
+                }
+            }
+        }
+        return null;
+    }
+
+    /**
+     * Replicates vanilla ChunkGenerator.createStructures weighted draw without replacement
+     * for multi-structure StructureSets (e.g. Nether Fortress + Bastion Remnant).
+     */
+    private static BlockPos resolveMultiStructureSetWinner(
+            Holder<Structure> targetHolder,
+            List<StructureSet.StructureSelectionEntry> entries,
+            net.minecraft.core.RegistryAccess registryAccess,
+            ChunkGenerator generator,
+            BiomeSource biomeSource,
+            RandomState randomState,
+            StructureTemplateManager templateManager,
+            long seed,
+            ServerLevel heightAccessor,
+            ChunkPos chunkPos
+    ) {
+        int totalWeight = 0;
+        for (StructureSet.StructureSelectionEntry entry : entries) {
+            totalWeight += entry.weight();
+        }
+        if (totalWeight <= 0) {
+            return null;
+        }
+
+        WorldgenRandom random = new WorldgenRandom(new LegacyRandomSource(0L));
+        random.setLargeFeatureSeed(seed, chunkPos.x, chunkPos.z);
+        List<StructureSet.StructureSelectionEntry> remaining = new ArrayList<>(entries);
+
+        while (!remaining.isEmpty() && totalWeight > 0) {
+            int roll = random.nextInt(totalWeight);
+            int pickedIdx = 0;
+            for (int i = 0; i < remaining.size(); i++) {
+                roll -= remaining.get(i).weight();
+                if (roll < 0) {
+                    pickedIdx = i;
+                    break;
+                }
+            }
+            StructureSet.StructureSelectionEntry picked = remaining.remove(pickedIdx);
+            totalWeight -= picked.weight();
+            BlockPos pos = checkCandidateWithoutLoadingChunk(
+                    picked.structure().value(), registryAccess, generator, biomeSource,
+                    randomState, templateManager, seed, heightAccessor, chunkPos
+            );
+            if (pos != null) {
+                return picked.structure().equals(targetHolder) ? pos : null;
+            }
+        }
+        return null;
     }
 
     private static BlockPos checkCandidateWithoutLoadingChunk(

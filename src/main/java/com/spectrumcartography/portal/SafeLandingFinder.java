@@ -81,9 +81,14 @@ public final class SafeLandingFinder {
             }
         }
 
-        // 3. Fallback: safe motion-blocking height or known Y
-        int fallbackY = Math.max(level.getMinBuildHeight() + 2,
-                level.getHeight(Heightmap.Types.MOTION_BLOCKING, targetX, targetZ));
+        // 3. Fallback: safe motion-blocking height or known Y (avoids Y=2 void drops in The End)
+        int motionY = level.getHeight(Heightmap.Types.MOTION_BLOCKING, targetX, targetZ);
+        int fallbackY;
+        if (motionY <= level.getMinBuildHeight() && knownY.isPresent()) {
+            fallbackY = Mth.clamp(knownY.getAsInt(), level.getMinBuildHeight() + 2, level.getMaxBuildHeight() - 2);
+        } else {
+            fallbackY = Math.max(level.getMinBuildHeight() + 2, motionY);
+        }
         return new Vec3(targetX + 0.5, fallbackY, targetZ + 0.5);
     }
 

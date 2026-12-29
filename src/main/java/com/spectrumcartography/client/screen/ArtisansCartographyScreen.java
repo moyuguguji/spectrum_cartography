@@ -167,7 +167,7 @@ public class ArtisansCartographyScreen extends AbstractContainerScreen<ArtisansC
     @Override
     public void removed() {
         super.removed();
-        this.mapTexture.close();
+        Minecraft.getInstance().getTextureManager().release(this.mapTextureLocation);
     }
 
     public void applyServerSync(AtlasTableSyncPayload payload) {

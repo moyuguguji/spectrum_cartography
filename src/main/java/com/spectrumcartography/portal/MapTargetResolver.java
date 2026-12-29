@@ -1,5 +1,6 @@
 package com.spectrumcartography.portal;
 
+import com.spectrumcartography.SpectrumCartographyConfig;
 import com.spectrumcartography.atlas.AtlasMarkedPoint;
 import com.spectrumcartography.atlas.AtlasUpgradeHelper;
 import de.dafuqs.spectrum.items.map.ArtisansAtlasItem;
@@ -46,13 +47,17 @@ public final class MapTargetResolver {
     }
 
     /**
-     * Purple Ink cost = distance * 10 (rounded to nearest block, minimum 10).
+     * Purple Ink cost = distance * inkCostPerBlock (default 10; 0 disables ink cost).
      */
     public static long calculatePurpleInkCost(double distance) {
-        if (!Double.isFinite(distance) || distance <= 0.0) {
-            return MIN_INK_COST;
+        long perBlock = SpectrumCartographyConfig.getPortalInkCostPerBlock();
+        if (perBlock <= 0L) {
+            return 0L;
         }
-        return Math.max(MIN_INK_COST, Math.round(distance) * INK_PER_BLOCK);
+        if (!Double.isFinite(distance) || distance <= 0.0) {
+            return perBlock;
+        }
+        return Math.max(perBlock, Math.round(distance) * perBlock);
     }
 
     public static Optional<PortalTarget> resolve(ItemStack offhandStack, Level level) {
@@ -135,7 +140,7 @@ public final class MapTargetResolver {
                 return entry;
             }
         }
-        return entries.values().iterator().next();
+        return null;
     }
 
     private static boolean isExplorerTargetType(Holder<MapDecorationType> type) {

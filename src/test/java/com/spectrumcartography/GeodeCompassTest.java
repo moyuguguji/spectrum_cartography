@@ -105,4 +105,22 @@ class GeodeCompassTest {
         assertTrue(GeodeSearchManager.isExcludedPosition(set, new BlockPos(50, -20, -80), 0));
         assertFalse(GeodeSearchManager.isExcludedPosition(set, new BlockPos(51, -20, -80), 0));
     }
+
+    @Test
+    void findsFloorLayersInNoiseColumnIgnoringBedrockAndLiquids() {
+        // Y=0: bedrock, Y=1..2: air, Y=3: netherrack, Y=4: air, Y=5: lava, Y=6: netherrack, Y=7: netherrack, Y=8..11: air
+        char[] column = {'B', '.', '.', 'S', '.', 'L', 'S', 'S', '.', '.', '.', '.'};
+        java.util.function.IntPredicate isEmpty = y -> column[y] == '.' || column[y] == 'L';
+        java.util.function.IntPredicate isBedrock = y -> column[y] == 'B';
+
+        // Layer 0 (highest solid floor with empty space above): Y=8 (on top of netherrack at Y=7)
+        assertEquals(8, GeodeSearchManager.findOnGroundY(0, 11, 0, isEmpty, isBedrock));
+        // Layer 1 (next floor below lava/air gap): Y=4 (on top of netherrack at Y=3)
+        assertEquals(4, GeodeSearchManager.findOnGroundY(0, 11, 1, isEmpty, isBedrock));
+        // Bedrock at Y=0 must NOT count as a valid layer
+        assertEquals(Integer.MAX_VALUE, GeodeSearchManager.findOnGroundY(0, 11, 2, isEmpty, isBedrock));
+        // Edge case: minY >= maxY
+        assertEquals(Integer.MAX_VALUE, GeodeSearchManager.findOnGroundY(5, 5, 0, isEmpty, isBedrock));
+        assertEquals(Integer.MAX_VALUE, GeodeSearchManager.findOnGroundY(6, 5, 0, isEmpty, isBedrock));
+    }
 }

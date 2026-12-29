@@ -1,5 +1,6 @@
 package com.spectrumcartography.portal;
 
+import com.spectrumcartography.SpectrumCartographyConfig;
 import com.spectrumcartography.registry.ModEntities;
 import de.dafuqs.revelationary.api.advancements.AdvancementHelper;
 import de.dafuqs.spectrum.api.ink.InkPowered;
@@ -39,7 +40,7 @@ public final class InkPortalSpawner {
             ResourceLocation.fromNamespaceAndPath("spectrum", "collect_pigment");
 
     public static final TicketType<ChunkPos> CHANNEL_PRELOAD_TICKET =
-            TicketType.create("sc_portal_channel", Comparator.comparingLong(ChunkPos::toLong), 100);
+            TicketType.create("sc_portal_channel", Comparator.comparingLong(ChunkPos::toLong), 240);
     public static final TicketType<ChunkPos> PORTAL_PRELOAD_TICKET =
             TicketType.create("sc_portal_dest", Comparator.comparingLong(ChunkPos::toLong), InkPortalEntity.OUTGOING_DURATION_TICKS);
 
@@ -207,7 +208,7 @@ public final class InkPortalSpawner {
                 originLevel.dimension(),
                 originArrivalPos,
                 outgoingYaw,
-                InkPortalEntity.OUTGOING_DURATION_TICKS,
+                SpectrumCartographyConfig.getPortalOutgoingDurationTicks(),
                 target.label(),
                 pairId
         );

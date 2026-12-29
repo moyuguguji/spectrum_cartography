@@ -14,13 +14,10 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerLevel;
 import net.minecraft.server.level.ServerPlayer;
-import net.minecraft.server.players.ServerOpListEntry;
 import net.minecraft.sounds.SoundEvents;
 import net.minecraft.sounds.SoundSource;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.Level;
-import net.minecraft.world.level.storage.LevelData;
-import net.minecraft.world.level.storage.ServerLevelData;
 import net.minecraft.world.phys.Vec3;
 import net.neoforged.neoforge.server.permission.PermissionAPI;
 import net.neoforged.neoforge.server.permission.nodes.PermissionNode;
@@ -28,6 +25,7 @@ import net.neoforged.neoforge.server.permission.nodes.PermissionTypes;
 
 import java.util.Map;
 import java.util.OptionalInt;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
@@ -53,6 +51,10 @@ public final class GeodeTeleportHelper {
 
     public static void clearCooldowns() {
         LAST_TELEPORT_MS.clear();
+    }
+
+    public static void clearPlayerCooldown(UUID playerUuid) {
+        LAST_TELEPORT_MS.remove(playerUuid);
     }
 
     /**
@@ -93,30 +95,10 @@ public final class GeodeTeleportHelper {
         boolean allowTeleport = SpectrumCartographyConfig.isGeodeTeleportAllowed();
         boolean requirePrivilege = SpectrumCartographyConfig.doesGeodeTeleportRequirePrivilege();
         boolean isCreative = player.isCreative();
-        boolean hasOpOrCheats = isCheatModeEnabled(server, player) || isOp(server, player) || player.hasPermissions(2);
+        // Vanilla hasPermissions(2) correctly covers singleplayer host cheats, LAN guest cheats, and OP level >= 2
+        boolean hasOpOrCheats = player.hasPermissions(2);
         boolean hasNode = Boolean.TRUE.equals(PermissionAPI.getPermission(player, TELEPORT_PERMISSION));
         return evaluateTeleportPermission(allowTeleport, requirePrivilege, isCreative, hasOpOrCheats, hasNode);
-    }
-
-    private static boolean isCheatModeEnabled(MinecraftServer server, ServerPlayer player) {
-        if (server != null && server.isSingleplayer()) {
-            ServerLevel level = server.getLevel(player.level().dimension());
-            if (level != null) {
-                LevelData data = level.getLevelData();
-                if (data instanceof ServerLevelData serverLevelData) {
-                    return serverLevelData.isAllowCommands();
-                }
-            }
-        }
-        return false;
-    }
-
-    private static boolean isOp(MinecraftServer server, ServerPlayer player) {
-        if (server == null) {
-            return false;
-        }
-        ServerOpListEntry entry = server.getPlayerList().getOps().get(player.getGameProfile());
-        return entry != null;
     }
 
     public static void tryTeleport(ServerPlayer player, ItemStack stack) {
@@ -175,11 +157,7 @@ public final class GeodeTeleportHelper {
 
         player.stopRiding();
         player.fallDistance = 0.0F;
-        if (targetLevel == player.serverLevel()) {
-            player.connection.teleport(safeDest.x, safeDest.y, safeDest.z, player.getYRot(), player.getXRot());
-        } else {
-            player.teleportTo(targetLevel, safeDest.x, safeDest.y, safeDest.z, player.getYRot(), player.getXRot());
-        }
+        player.teleportTo(targetLevel, safeDest.x, safeDest.y, safeDest.z, Set.of(), player.getYRot(), player.getXRot());
         if (!player.isFallFlying()) {
             player.setDeltaMovement(player.getDeltaMovement().x(), 0.0, player.getDeltaMovement().z());
             player.setOnGround(true);

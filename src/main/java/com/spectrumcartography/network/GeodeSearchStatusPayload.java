@@ -1,15 +1,12 @@
 package com.spectrumcartography.network;
 
 import com.spectrumcartography.SpectrumCartography;
-import com.spectrumcartography.client.screen.GeodeCompassScreen;
 import com.spectrumcartography.geode.GeodeCompassData;
-import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 /**
  * S2C payload pushing live Geode Compass search progress and completion status to an open GeodeCompassScreen.
@@ -50,13 +47,5 @@ public record GeodeSearchStatusPayload(
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handleClient(GeodeSearchStatusPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> {
-            if (Minecraft.getInstance().screen instanceof GeodeCompassScreen screen) {
-                screen.applyStatusUpdate(payload);
-            }
-        });
     }
 }

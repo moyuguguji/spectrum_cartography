@@ -1,6 +1,7 @@
 package com.spectrumcartography;
 
 import com.spectrumcartography.atlas.AsyncAreaStructureScanner;
+import com.spectrumcartography.geode.GeodeFeatureRegistry;
 import com.spectrumcartography.geode.GeodeSearchManager;
 import com.spectrumcartography.geode.GeodeTeleportHelper;
 import com.spectrumcartography.network.ModNetworking;
@@ -16,9 +17,12 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.ModContainer;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.fml.config.ModConfig;
+import net.neoforged.fml.event.config.ModConfigEvent;
 import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStoppingEvent;
 import net.neoforged.neoforge.server.permission.events.PermissionGatherEvent;
+import net.minecraft.server.level.ServerPlayer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,11 +44,23 @@ public final class SpectrumCartography {
         ModCreativeTabs.CREATIVE_TABS.register(modEventBus);
 
         modEventBus.addListener(ModNetworking::register);
+        modEventBus.addListener(ModConfigEvent.Reloading.class, event -> {
+            if (event.getConfig().getSpec() == SpectrumCartographyConfig.COMMON_SPEC) {
+                GeodeSearchManager.clearCache();
+            }
+        });
         NeoForge.EVENT_BUS.addListener(PermissionGatherEvent.Nodes.class,
                 event -> event.addNodes(GeodeTeleportHelper.TELEPORT_PERMISSION));
+        NeoForge.EVENT_BUS.addListener(PlayerEvent.PlayerLoggedOutEvent.class, event -> {
+            if (event.getEntity() instanceof ServerPlayer serverPlayer) {
+                GeodeSearchManager.cancelPlayerSearch(serverPlayer);
+                GeodeTeleportHelper.clearPlayerCooldown(serverPlayer.getUUID());
+            }
+        });
         NeoForge.EVENT_BUS.addListener(ServerStoppingEvent.class, event -> {
             AsyncAreaStructureScanner.cancelAllForServerStop();
             GeodeSearchManager.onServerStopping();
+            GeodeFeatureRegistry.clearCache();
             GeodeTeleportHelper.clearCooldowns();
         });
     }

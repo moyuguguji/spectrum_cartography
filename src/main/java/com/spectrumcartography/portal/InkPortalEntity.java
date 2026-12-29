@@ -1,5 +1,6 @@
 package com.spectrumcartography.portal;
 
+import com.spectrumcartography.SpectrumCartographyConfig;
 import com.spectrumcartography.registry.ModEntities;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.particles.DustParticleOptions;
@@ -45,6 +46,19 @@ public class InkPortalEntity extends Entity {
 
     public static final int COLOR_OUTGOING = 0x9B30FF;
     public static final int COLOR_RETURN = 0xE066FF;
+
+    private static final DustParticleOptions DUST_AMBIENT_OUTGOING = makeDust(COLOR_OUTGOING, 1.15F);
+    private static final DustParticleOptions DUST_AMBIENT_RETURN = makeDust(COLOR_RETURN, 1.15F);
+    private static final DustParticleOptions DUST_BURST_OUTGOING = makeDust(COLOR_OUTGOING, 1.35F);
+    private static final DustParticleOptions DUST_BURST_RETURN = makeDust(COLOR_RETURN, 1.35F);
+
+    private static DustParticleOptions makeDust(int rgb, float scale) {
+        return new DustParticleOptions(new Vector3f(
+                ((rgb >> 16) & 0xFF) / 255.0F,
+                ((rgb >> 8) & 0xFF) / 255.0F,
+                (rgb & 0xFF) / 255.0F
+        ), scale);
+    }
 
     private static final String COOLDOWN_TAG = "spectrum_cartography:portal_cooldown_until";
 
@@ -217,7 +231,19 @@ public class InkPortalEntity extends Entity {
             return;
         }
 
-        this.entityData.set(DATA_REMAINING_TICKS, (int) Math.min(Integer.MAX_VALUE, remaining));
+        // Throttle entityData sync to once per second (every tick only during the final 25-tick shrink animation)
+        int clampedRemaining = (int) Math.min(Integer.MAX_VALUE, remaining);
+        if (clampedRemaining <= 25 || (this.ageTicks % 20 == 0)) {
+            this.entityData.set(DATA_REMAINING_TICKS, clampedRemaining);
+        }
+
+        // Refresh destination preload ticket periodically for outgoing portals with long configured lifetimes
+        if (!isReturnPortal() && remaining > 400L && (this.ageTicks % 1200 == 0)) {
+            ServerLevel destLevel = serverLevel.getServer().getLevel(this.targetDimension);
+            if (destLevel != null) {
+                InkPortalSpawner.preloadDestinationChunks(destLevel, this.rawTargetBlockX, this.rawTargetBlockZ, true);
+            }
+        }
 
         // Ambient portal hum every 3 seconds
         if (this.ageTicks % 60 == 0) {
@@ -307,8 +333,8 @@ public class InkPortalEntity extends Entity {
                 this.returnOriginDim,
                 new Vec3(this.returnOriginX, this.returnOriginY, this.returnOriginZ),
                 this.returnOriginYaw,
-                RETURN_DURATION_TICKS,
-                Component.translatable("entity.spectrum_cartography.ink_portal.return_label").getString(),
+                SpectrumCartographyConfig.getPortalReturnDurationTicks(),
+                "",
                 this.pairId
         );
         destLevel.addFreshEntity(returnPortal);
@@ -335,6 +361,13 @@ public class InkPortalEntity extends Entity {
         applyPortalCooldown(entity, destTime);
         entity.resetFallDistance();
 
+        boolean hasPlayerPassenger = false;
+        for (Entity passenger : entity.getIndirectPassengers()) {
+            if (passenger instanceof ServerPlayer) {
+                hasPlayerPassenger = true;
+                break;
+            }
+        }
         if (entity instanceof ServerPlayer serverPlayer) {
             serverPlayer.teleportTo(destLevel, destX, destY, destZ, Set.of(), this.targetYaw, serverPlayer.getXRot());
             applyPortalCooldown(serverPlayer, destTime);
@@ -343,6 +376,9 @@ public class InkPortalEntity extends Entity {
         } else if (sourceLevel == destLevel) {
             entity.teleportTo(destX, destY, destZ);
             entity.setYRot(this.targetYaw);
+            if (hasPlayerPassenger) {
+                ensureReturnPortalSpawned(destLevel);
+            }
         } else {
             DimensionTransition transition = new DimensionTransition(
                     destLevel,
@@ -355,6 +391,9 @@ public class InkPortalEntity extends Entity {
             Entity moved = entity.changeDimension(transition);
             if (moved != null) {
                 applyPortalCooldown(moved, destTime);
+            }
+            if (hasPlayerPassenger) {
+                ensureReturnPortalSpawned(destLevel);
             }
         }
 
@@ -377,26 +416,25 @@ public class InkPortalEntity extends Entity {
         this.discard();
     }
 
+    @Override
+    public void onRemovedFromLevel() {
+        super.onRemovedFromLevel();
+        if (!this.level().isClientSide() && !isReturnPortal() && this.level() instanceof ServerLevel serverLevel) {
+            ServerLevel destLevel = serverLevel.getServer().getLevel(this.targetDimension);
+            if (destLevel != null) {
+                InkPortalSpawner.releaseDestinationPreload(destLevel, this.rawTargetBlockX, this.rawTargetBlockZ);
+            }
+        }
+    }
+
     public void spawnTeleportBurst(ServerLevel level, Vec3 center) {
-        int rgb = getPortalColor();
-        Vector3f colorVec = new Vector3f(
-                ((rgb >> 16) & 0xFF) / 255.0F,
-                ((rgb >> 8) & 0xFF) / 255.0F,
-                (rgb & 0xFF) / 255.0F
-        );
-        DustParticleOptions dust = new DustParticleOptions(colorVec, 1.35F);
+        DustParticleOptions dust = isReturnPortal() ? DUST_BURST_RETURN : DUST_BURST_OUTGOING;
         level.sendParticles(dust, center.x, center.y, center.z, 24, 0.55, 0.9, 0.55, 0.04);
         level.sendParticles(ParticleTypes.PORTAL, center.x, center.y, center.z, 20, 0.45, 0.85, 0.45, 0.25);
     }
 
     private void spawnClientParticles() {
-        int rgb = getPortalColor();
-        Vector3f colorVec = new Vector3f(
-                ((rgb >> 16) & 0xFF) / 255.0F,
-                ((rgb >> 8) & 0xFF) / 255.0F,
-                (rgb & 0xFF) / 255.0F
-        );
-        DustParticleOptions dust = new DustParticleOptions(colorVec, 1.15F);
+        DustParticleOptions dust = isReturnPortal() ? DUST_AMBIENT_RETURN : DUST_AMBIENT_OUTGOING;
 
         float yawRad = this.getYRot() * Mth.DEG_TO_RAD;
         double rightX = Mth.cos(yawRad);

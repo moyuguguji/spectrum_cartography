@@ -10,7 +10,6 @@ import com.spectrumcartography.registry.ModDataComponents;
 import com.spectrumcartography.registry.ModItems;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.RegistryFriendlyByteBuf;
-import net.minecraft.network.chat.Component;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
@@ -94,13 +93,15 @@ public record GeodeCompassActionPayload(
                             && data.foundDimension().isPresent()) {
                         BlockPos pos = data.foundPos().get();
                         ResourceLocation geodeId = data.targetGeodeId().orElse(payload.geodeId);
-                        String rawName = Component.translatableWithFallback(
-                                GeodeFeatureRegistry.translationKeyFor(geodeId),
-                                GeodeFeatureRegistry.prettifyId(geodeId)
-                        ).getString();
-                        String cleanName = EmbersAtlasBridge.sanitizeWaypointName(rawName, pos.getX(), pos.getZ());
+                        String fallbackName = EmbersAtlasBridge.sanitizeWaypointName(
+                                GeodeFeatureRegistry.prettifyId(geodeId),
+                                pos.getX(),
+                                pos.getZ()
+                        );
+                        String translationKey = GeodeFeatureRegistry.translationKeyFor(geodeId);
                         PacketDistributor.sendToPlayer(player, new CreateEmbersAtlasWaypointPayload(
-                                cleanName,
+                                fallbackName,
+                                translationKey,
                                 data.foundDimension().get(),
                                 pos.getX(),
                                 pos.getY(),

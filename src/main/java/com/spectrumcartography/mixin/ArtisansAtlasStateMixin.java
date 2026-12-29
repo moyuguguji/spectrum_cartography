@@ -178,6 +178,14 @@ public abstract class ArtisansAtlasStateMixin implements ArtisansAtlasStateAcces
         }
     }
 
+    @Inject(method = "updateDimension", at = @At("HEAD"))
+    private void spectrumCartography$cancelLocatorOnDimensionChange(ResourceKey<Level> dimension, CallbackInfo ci) {
+        MapItemSavedData self = (MapItemSavedData) (Object) this;
+        if (!self.dimension.equals(dimension) && this.locator instanceof StructureLocatorRadiusAccess access) {
+            access.spectrumCartography$cancelActiveScan();
+        }
+    }
+
     @Inject(method = "updateDimension", at = @At("TAIL"))
     private void spectrumCartography$clearVisitedOnDimensionChange(ResourceKey<Level> dimension, CallbackInfo ci) {
         if (this.targets.isEmpty() && !this.spectrumCartography$visitedTargets.isEmpty()) {

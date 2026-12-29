@@ -20,6 +20,7 @@ import net.minecraft.world.level.levelgen.placement.PlacementModifier;
 import net.minecraft.world.level.levelgen.placement.RarityFilter;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -27,6 +28,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.Function;
 
 /**
@@ -57,27 +59,34 @@ public final class GeodeFeatureRegistry {
     ) {
     }
 
+    private record CachedDimensionGeodes(
+            Map<ResourceLocation, ResolvedGeodeTarget> targets,
+            List<GeodeEntry> sortedEntries
+    ) {
+    }
+
+    private static final Map<ResourceLocation, CachedDimensionGeodes> DIMENSION_CACHE = new ConcurrentHashMap<>();
+
     private GeodeFeatureRegistry() {
     }
 
+    public static void clearCache() {
+        DIMENSION_CACHE.clear();
+    }
+
     public static List<GeodeEntry> listGeodesForLevel(ServerLevel level) {
-        Map<ResourceLocation, ResolvedGeodeTarget> map = discoverGeodes(level);
-        List<GeodeEntry> entries = new ArrayList<>(map.size());
-        for (ResolvedGeodeTarget target : map.values()) {
-            entries.add(new GeodeEntry(
-                    target.id(),
-                    translationKeyFor(target.id()),
-                    prettifyId(target.id()),
-                    target.rarityChance(),
-                    target.validBiomes().size(),
-                    target.requiresSolidCheck()
-            ));
-        }
-        entries.sort(Comparator.comparing(GeodeEntry::id));
-        return entries;
+        return getOrCompute(level).sortedEntries();
     }
 
     public static Map<ResourceLocation, ResolvedGeodeTarget> discoverGeodes(ServerLevel level) {
+        return getOrCompute(level).targets();
+    }
+
+    private static CachedDimensionGeodes getOrCompute(ServerLevel level) {
+        return DIMENSION_CACHE.computeIfAbsent(level.dimension().location(), ignored -> computeForLevel(level));
+    }
+
+    private static CachedDimensionGeodes computeForLevel(ServerLevel level) {
         ChunkGenerator generator = level.getChunkSource().getGenerator();
         ChunkGeneratorAccessor accessor = (ChunkGeneratorAccessor) generator;
         List<FeatureSorter.StepFeatureData> featuresPerStep = accessor.spectrumCartography$getFeaturesPerStep().get();
@@ -135,14 +144,27 @@ public final class GeodeFeatureRegistry {
                         geodeConfig,
                         step,
                         idx,
-                        biomes,
+                        Set.copyOf(biomes),
                         requiresSolidCheck,
                         chance
                 ));
             }
         }
 
-        return result;
+        Map<ResourceLocation, ResolvedGeodeTarget> immutableTargets = Collections.unmodifiableMap(result);
+        List<GeodeEntry> entries = new ArrayList<>(immutableTargets.size());
+        for (ResolvedGeodeTarget target : immutableTargets.values()) {
+            entries.add(new GeodeEntry(
+                    target.id(),
+                    translationKeyFor(target.id()),
+                    prettifyId(target.id()),
+                    target.rarityChance(),
+                    target.validBiomes().size(),
+                    target.requiresSolidCheck()
+            ));
+        }
+        entries.sort(Comparator.comparing(GeodeEntry::id));
+        return new CachedDimensionGeodes(immutableTargets, List.copyOf(entries));
     }
 
     private static int extractRarityChance(List<PlacementModifier> modifiers) {

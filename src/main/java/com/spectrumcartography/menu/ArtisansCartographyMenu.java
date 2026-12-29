@@ -1,6 +1,7 @@
 package com.spectrumcartography.menu;
 
 import com.spectrumcartography.atlas.ArtisansAtlasStateAccess;
+import com.spectrumcartography.atlas.AtlasMapMath;
 import com.spectrumcartography.atlas.AtlasMarkedPoint;
 import com.spectrumcartography.atlas.AtlasUpgradeHelper;
 import com.spectrumcartography.block.ArtisansCartographyTableBlockEntity;
@@ -39,6 +40,7 @@ import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 
 public class ArtisansCartographyMenu extends AbstractContainerMenu {
@@ -139,10 +141,15 @@ public class ArtisansCartographyMenu extends AbstractContainerMenu {
             syncTickCounter++;
             ItemStack atlas = getAtlasStack();
             boolean itemChanged = !ItemStack.matches(atlas, lastSyncedAtlas);
-            int targetsHash = computeTargetsHash(atlas, serverPlayer.serverLevel());
-            if (itemChanged || targetsHash != lastSyncedTargetsHash || syncTickCounter >= 20) {
+            if (itemChanged) {
                 syncTickCounter = 0;
                 syncAtlasToClient(serverPlayer, false);
+            } else if (syncTickCounter >= 5) {
+                syncTickCounter = 0;
+                int targetsHash = computeTargetsHash(atlas, serverPlayer.serverLevel());
+                if (targetsHash != lastSyncedTargetsHash) {
+                    syncAtlasToClient(serverPlayer, false);
+                }
             }
         }
     }
@@ -155,6 +162,8 @@ public class ArtisansCartographyMenu extends AbstractContainerMenu {
         if (data instanceof ArtisansAtlasState state && state instanceof ArtisansAtlasStateAccess access) {
             return access.spectrumCartography$getTargets().hashCode()
                     ^ (access.spectrumCartography$getVisitedTargets().hashCode() * 31)
+                    ^ (access.spectrumCartography$getSearchRadiusChunks() * 17)
+                    ^ Objects.hashCode(state.getTargetId())
                     ^ state.getDisplayedCenter().hashCode()
                     ^ (state.scale << 24)
                     ^ Arrays.hashCode(state.colors);
@@ -261,6 +270,9 @@ public class ArtisansCartographyMenu extends AbstractContainerMenu {
     }
 
     public void handleClientAction(ServerPlayer serverPlayer, AtlasTableActionPayload payload) {
+        if (!stillValid(serverPlayer)) {
+            return;
+        }
         ItemStack atlas = getAtlasStack();
         if (atlas.isEmpty() || !(atlas.getItem() instanceof ArtisansAtlasItem)) {
             return;
@@ -306,6 +318,9 @@ public class ArtisansCartographyMenu extends AbstractContainerMenu {
             ItemStack atlas,
             AtlasTableActionPayload payload
     ) {
+        if (!isPointAllowedForAtlas(atlas, level, payload.x(), payload.z())) {
+            return;
+        }
         ResourceLocation dim = resolveAtlasDimension(atlas, level);
         int y = resolveBestY(level, dim, payload.x(), payload.y(), payload.z(), serverPlayer);
         String cleanName = AtlasMarkedPoint.sanitizeName(payload.name());
@@ -335,17 +350,45 @@ public class ArtisansCartographyMenu extends AbstractContainerMenu {
             ItemStack atlas,
             AtlasTableActionPayload payload
     ) {
+        if (!isPointAllowedForAtlas(atlas, level, payload.x(), payload.z())) {
+            return;
+        }
         ResourceLocation dim = resolveAtlasDimension(atlas, level);
         int y = resolveBestY(level, dim, payload.x(), payload.y(), payload.z(), serverPlayer);
         String waypointName = EmbersAtlasBridge.sanitizeWaypointName(payload.name(), payload.x(), payload.z());
         PacketDistributor.sendToPlayer(serverPlayer, new CreateEmbersAtlasWaypointPayload(
                 waypointName,
+                "",
                 dim,
                 payload.x(),
                 y,
                 payload.z(),
                 EmbersAtlasBridge.SPECTRUM_PURPLE_RGB
         ));
+    }
+
+    /**
+     * Prevents crafted C2S packets from marking or teleporting to arbitrary out-of-bounds coordinates.
+     */
+    private static boolean isPointAllowedForAtlas(ItemStack atlas, ServerLevel level, int x, int z) {
+        if (!level.isInWorldBounds(new BlockPos(x, level.getMinBuildHeight(), z))) {
+            return false;
+        }
+        MapItemSavedData savedData = ArtisansAtlasItem.getSavedData(atlas, level);
+        if (!(savedData instanceof ArtisansAtlasState atlasState)) {
+            return false;
+        }
+        if (atlasState instanceof ArtisansAtlasStateAccess access) {
+            for (BlockPos target : access.spectrumCartography$getTargets()) {
+                if (AtlasMapMath.isWithinHorizontalRadius(new BlockPos(x, 0, z), target, 4)) {
+                    return true;
+                }
+            }
+        }
+        BlockPos center = atlasState.getDisplayedCenter();
+        double px = AtlasMapMath.worldToPixel(center.getX(), atlasState.scale, x);
+        double pz = AtlasMapMath.worldToPixel(center.getZ(), atlasState.scale, z);
+        return px >= -2.0 && px < AtlasMapMath.MAP_SIZE + 2.0 && pz >= -2.0 && pz < AtlasMapMath.MAP_SIZE + 2.0;
     }
 
     private static ResourceLocation resolveAtlasDimension(ItemStack atlas, ServerLevel fallbackLevel) {
@@ -364,7 +407,7 @@ public class ArtisansCartographyMenu extends AbstractContainerMenu {
             }
         }
         if (hintY != Integer.MIN_VALUE) {
-            return hintY;
+            return Math.max(level.getMinBuildHeight(), Math.min(level.getMaxBuildHeight() - 1, hintY));
         }
         return Math.max(level.getMinBuildHeight() + 1, player.blockPosition().getY());
     }

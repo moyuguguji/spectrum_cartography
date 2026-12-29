@@ -58,7 +58,7 @@ public abstract class StructureLocatorAsyncMixin implements StructureLocatorRadi
     private int spectrumCartography$lastRadius = 0;
 
     @Unique
-    private AtomicBoolean spectrumCartography$activeCancel = new AtomicBoolean(false);
+    private volatile AtomicBoolean spectrumCartography$activeCancel = new AtomicBoolean(false);
 
     @Override
     public int spectrumCartography$getSearchRadius() {
@@ -133,7 +133,11 @@ public abstract class StructureLocatorAsyncMixin implements StructureLocatorRadi
                 radius,
                 token,
                 acceptor,
-                () -> this.pinging.set(false)
+                () -> {
+                    if (this.spectrumCartography$activeCancel == token) {
+                        this.pinging.set(false);
+                    }
+                }
         );
     }
 }

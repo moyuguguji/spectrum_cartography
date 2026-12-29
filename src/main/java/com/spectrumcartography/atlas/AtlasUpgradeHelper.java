@@ -157,6 +157,7 @@ public final class AtlasUpgradeHelper {
         }
         if (oldAtlasState != null) {
             copyExploredColors(oldAtlasState, newState);
+            oldAtlasState.cancelLocator();
         }
 
         newState.setTargetId(targetId);

@@ -1,15 +1,12 @@
 package com.spectrumcartography.network;
 
 import com.spectrumcartography.SpectrumCartography;
-import com.spectrumcartography.client.screen.GeodeCompassScreen;
 import com.spectrumcartography.geode.GeodeCompassData;
 import com.spectrumcartography.geode.GeodeFeatureRegistry;
-import net.minecraft.client.Minecraft;
 import net.minecraft.network.RegistryFriendlyByteBuf;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.resources.ResourceLocation;
-import net.neoforged.neoforge.network.handling.IPayloadContext;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -71,9 +68,5 @@ public record OpenGeodeCompassPayload(
     @Override
     public Type<? extends CustomPacketPayload> type() {
         return TYPE;
-    }
-
-    public static void handleClient(OpenGeodeCompassPayload payload, IPayloadContext context) {
-        context.enqueueWork(() -> Minecraft.getInstance().setScreen(new GeodeCompassScreen(payload)));
     }
 }
